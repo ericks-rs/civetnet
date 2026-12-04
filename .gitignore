@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pt
+*.pth
+*.onnx
+*.onnx.data
+*.npy
+cache512/
+runs/
+data/
+.venv/
+venv/
