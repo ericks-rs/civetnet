@@ -68,7 +68,7 @@ predict.py        inference on image files with a .pt or .onnx model
 build_rvl_cdip.py builds the balanced subset of RVL-CDIP from the official archive
 manifest/         manifest_rvl_cdip_balanced.csv and info_sampling.json of the RVL-CDIP subset
 results/          classification_per_seed.csv (65 runs), efficiency.csv (13 configurations) and
-                  rvl_cdip_per_seed.csv (20 runs on RVL-CDIP)
+                  rvl_cdip_per_seed.csv (25 runs on RVL-CDIP)
 assets/           redacted class examples (Fig. 1 of the paper)
 ```
 
@@ -190,6 +190,27 @@ error counts in parentheses (`results/classification_per_seed.csv`).
 | ViT-S/16 | 99.69 ± 0.04 | 99.68 ± 0.04 | 4.4 | 98.34 ± 0.09 | 98.36 ± 0.08 | 36.0 (34–38) |
 | CvT-13 | 99.26 ± 0.06 | 99.25 ± 0.06 | 10.4 | 98.35 ± 0.08 | 98.36 ± 0.08 | 35.8 (34–38) |
 
+Mean test errors by error type (`results/classification_per_seed.csv`). False rejection is a target image predicted
+as Unrecognized and misassignment is a target image predicted as another target class, both counted over the 1,860
+target test images. False acceptance is an Unrecognized image predicted as a target class, reported separately for the
+277 non-target admission images and the 33 public dataset images.
+
+| Configuration | False rejection | Misassignment | False acceptance (admission images) | False acceptance (public images) | Total |
+|---|---|---|---|---|---|
+| Civet-S4-2 | 27.8 | 4.2 | 12.2 | 0.2 | 44.4 |
+| Civet-S4-4 | 29.2 | 1.8 | 9.4 | 0.4 | 40.8 |
+| Civet-S4-8 | 27.8 | 3.8 | 12.0 | 0.2 | 43.8 |
+| Civet-S8-2 | 30.0 | 1.6 | 7.2 | 0.2 | 39.0 |
+| Civet-S8-4 | 29.6 | 1.8 | 8.0 | 0.2 | 39.6 |
+| Civet-S8-8 | 26.2 | 4.2 | 10.6 | 0.2 | 41.2 |
+| Civet-S16-2 | 32.2 | 1.8 | 3.0 | 0.2 | 37.2 |
+| **Civet-S16-4** | 28.2 | 2.0 | 3.0 | 0.2 | 33.4 |
+| Civet-S16-8 | 28.8 | 2.0 | 3.8 | 0.2 | 34.8 |
+| Civet-Full-4 | 29.2 | 2.0 | 3.6 | 0.0 | 34.8 |
+| EfficientNetV2-S | 29.4 | 2.4 | 3.4 | 0.0 | 35.2 |
+| ViT-S/16 | 29.8 | 2.0 | 4.2 | 0.0 | 36.0 |
+| CvT-13 | 25.6 | 2.8 | 7.4 | 0.0 | 35.8 |
+
 Model complexity and CPU latency (`results/efficiency.csv`). GFLOPs count one multiply-accumulate as two operations
 for one 384 x 384 image. Latency is measured with ONNX Runtime 1.23.2 on an Intel Core i7-10875H, FP32 ONNX (opset
 17), batch size 1, 10 warmup and 60 timed runs, with one (1T) and four (4T) intra-op threads.
@@ -250,7 +271,8 @@ input `image` of shape 1 x 3 x 384 x 384, output `logits`).
 
 ## Additional evaluation on RVL-CDIP
 
-EfficientNetV2-S, Civet-S4-4, Civet-S8-4 and Civet-S16-4 were also trained and tested on a balanced subset of
+EfficientNetV2-S, Civet-S4-4, Civet-S8-4, Civet-S16-4 and Civet-Full-4 were also trained and tested on a balanced
+subset of
 RVL-CDIP (https://adamharley.com/rvl-cdip/), with 16 classes and grayscale images.
 
 ### Subset
@@ -286,7 +308,7 @@ filter and writes a new manifest and `info_sampling.json` to `rvl_cdip/`, which 
 ### Training and evaluation
 
 The same `train.py` and `evaluate.py` are used, with the same settings as above (micro-batch 16 x accumulation 4 for
-all four models). The class folders and the 16 classifier outputs come from `rvl_cdip/classes.txt`. The grayscale
+all five models). The class folders and the 16 classifier outputs come from `rvl_cdip/classes.txt`. The grayscale
 images go through the same preprocessing and are read as RGB with three identical channels.
 
 ```bash
@@ -305,16 +327,17 @@ the minimum and maximum in parentheses.
 | Model | Parameters (M) | Val accuracy (%) | Test accuracy (%) | Test macro-F1 (%) | Test errors |
 |---|---|---|---|---|---|
 | EfficientNetV2-S | 20.20 | 83.93 ± 0.46 | 84.41 ± 0.34 | 84.36 ± 0.37 | 773.4 (758-800) |
-| Civet-S4-4 | 7.49 | 76.62 ± 0.99 | 77.15 ± 0.57 | 77.12 ± 0.61 | 1133.2 (1090-1161) |
+| Civet-S4-4 | 7.49 | 76.63 ± 0.99 | 77.15 ± 0.57 | 77.12 ± 0.61 | 1133.2 (1090-1161) |
 | Civet-S8-4 | 8.09 | 80.09 ± 0.48 | 80.67 ± 0.65 | 80.66 ± 0.67 | 958.6 (924-1004) |
 | Civet-S16-4 | 12.51 | 85.63 ± 0.30 | 85.74 ± 0.17 | 85.71 ± 0.18 | 707.2 (693-715) |
+| Civet-Full-4 | 27.83 | 86.32 ± 0.33 | 86.37 ± 0.27 | 86.39 ± 0.28 | 676.2 (657-689) |
 
-Civet-S16-4 has a higher test accuracy than EfficientNetV2-S in all five seeds, and the order Civet-S4-4 < Civet-S8-4
-< Civet-S16-4 holds in every seed.
+Civet-S16-4 and Civet-Full-4 have a higher test accuracy than EfficientNetV2-S in all five seeds, and the order
+Civet-S4-4 < Civet-S8-4 < Civet-S16-4 < Civet-Full-4 holds in every seed.
 
 ### Released models
 
-The 20 checkpoints are attached to [release v1.1](../../releases/tag/v1.1). Each holds the 16 RVL-CDIP class names in
+The 25 checkpoints are attached to [release v1.1](../../releases/tag/v1.1). Each holds the 16 RVL-CDIP class names in
 `classes`. Test errors are counted with `evaluate.py` (FP32) on the 4,960 test images.
 
 | File | Model | Seed | Size (MB) | Test accuracy (%) | Test errors |
@@ -339,6 +362,11 @@ The 20 checkpoints are attached to [release v1.1](../../releases/tag/v1.1). Each
 | `rvl-cdip_civet-s16-4_seed2.pt` | Civet-S16-4 | 2 | 50.4 | 85.58 | 715 |
 | `rvl-cdip_civet-s16-4_seed3.pt` | Civet-S16-4 | 3 | 50.4 | 86.03 | 693 |
 | `rvl-cdip_civet-s16-4_seed4.pt` | Civet-S16-4 | 4 | 50.4 | 85.71 | 709 |
+| `rvl-cdip_civet-full-4_seed0.pt` | Civet-Full-4 | 0 | 112.2 | 86.75 | 657 |
+| `rvl-cdip_civet-full-4_seed1.pt` | Civet-Full-4 | 1 | 112.2 | 86.11 | 689 |
+| `rvl-cdip_civet-full-4_seed2.pt` | Civet-Full-4 | 2 | 112.2 | 86.21 | 684 |
+| `rvl-cdip_civet-full-4_seed3.pt` | Civet-Full-4 | 3 | 112.2 | 86.21 | 684 |
+| `rvl-cdip_civet-full-4_seed4.pt` | Civet-Full-4 | 4 | 112.2 | 86.55 | 667 |
 
 ```bash
 python predict.py --weights rvl-cdip_civet-s16-4_seed0.pt page.tif
