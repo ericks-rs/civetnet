@@ -1,6 +1,6 @@
 # CivetNet: Replacing Late CNN Stages with Compact Attention for Document Image Classification
 
-[![Status: under submission](https://img.shields.io/badge/Status-Under%20submission-lightgrey)](#citation)
+[![Status: manuscript in preparation](https://img.shields.io/badge/Status-Manuscript%20in%20preparation-lightgrey)](#citation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 [![PyTorch 2.14.1](https://img.shields.io/badge/PyTorch-2.14.1-EE4C2C)](requirements.txt)
 
@@ -10,7 +10,7 @@
 ![Muhammad Subali](https://img.shields.io/badge/Muhammad%20Subali-5C2D91)<br>
 ![Ericks Rachmat Swedia](https://img.shields.io/badge/Ericks%20Rachmat%20Swedia-5C2D91)
 
-Source code and trained models for the paper under submission to the International Journal on Document Analysis and
+Source code and trained models for the manuscript in preparation for the International Journal on Document Analysis and
 Recognition (IJDAR). The repository holds the model definitions of all 13 configurations, the training and evaluation
 code, the ONNX export and CPU latency benchmark, an inference script, and the per-seed result tables. The trained
 weights are attached to the [GitHub release](../../releases) and are not stored in the git history.
@@ -408,7 +408,7 @@ released under Apache-2.0.
 
 ## Citation
 
-The paper is under submission. Until it is published, please cite:
+The manuscript is in preparation. Until it is published, please cite:
 
 ```bibtex
 @article{cahyanti2026civetnet,
@@ -416,6 +416,6 @@ The paper is under submission. Until it is published, please cite:
   author  = {Cahyanti, Margi and Mutiara, Achmad Benny and Subali, Muhammad and Swedia, Ericks Rachmat},
   journal = {International Journal on Document Analysis and Recognition},
   year    = {2026},
-  note    = {Under submission}
+  note    = {Manuscript in preparation}
 }
 ```
