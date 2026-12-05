@@ -65,7 +65,10 @@ evaluate.py       FP32 evaluation: accuracy, macro-F1, false rejection, misassig
 export_onnx.py    FP32 ONNX export with an output check against PyTorch
 benchmark.py      parameters, GFLOPs, ONNX size and CPU latency
 predict.py        inference on image files with a .pt or .onnx model
-results/          classification_per_seed.csv (65 runs) and efficiency.csv (13 configurations)
+build_rvl_cdip.py builds the balanced subset of RVL-CDIP from the official archive
+manifest/         manifest_rvl_cdip_balanced.csv and info_sampling.json of the RVL-CDIP subset
+results/          classification_per_seed.csv (65 runs), efficiency.csv (13 configurations) and
+                  rvl_cdip_per_seed.csv (20 runs on RVL-CDIP)
 assets/           redacted class examples (Fig. 1 of the paper)
 ```
 
@@ -137,9 +140,10 @@ from 0.95 to 1.05 and a translation within 3% of the image size (bilinear, borde
 
 ## Training and evaluation
 
-The dataset is expected as `<data_root>/{train,val,test}/<class folder>/*.jpg`, with the class folders named as in
-the table above or given in class order with `--class-dirs`. The stored 512 px JPEG images are written to `--cache`
-on the first run.
+The dataset is expected as `<data_root>/{train,val,test}/<class folder>/*.jpg` (or `*.tif`). The class folders are
+named as in the table above, listed in class order in `<data_root>/classes.txt`, or given in class order with
+`--class-dirs`. The number of classes of the model is the number of class folders. The stored 512 px JPEG images are
+written to `--cache` on the first run.
 
 ```bash
 python train.py --data-root DATA --config Civet-S16-4 --seeds 0 1 2 3 4 --out runs
@@ -162,7 +166,7 @@ Training settings of each model family (Table 4 of the paper):
 All models use 15 epochs, a linear warmup over the first epoch followed by cosine decay, gradient clipping at norm
 1.0 and FP16 mixed precision with gradient scaling. The epoch-15 checkpoint is used. Seeds 0 to 4 control the
 initialization, data order, augmentation and stochastic regularization. Evaluation runs on the GPU with FP32 inference
-and a batch size of 32. GPU training is not bit-wise deterministic, so a new run gives close but not identical numbers.
+and a batch size of 32, with TF32 disabled so that newer GPUs give the same FP32 results. GPU training is not bit-wise deterministic, so a new run gives close but not identical numbers.
 
 ## Results
 
@@ -244,10 +248,107 @@ The checkpoints are the epoch-15 weights of the runs reported above. Test errors
 `civet-s16-4_seed0.onnx` is the FP32 ONNX export of `civet-s16-4_seed0.pt` made with `export_onnx.py` (opset 17,
 input `image` of shape 1 x 3 x 384 x 384, output `logits`).
 
+## Additional evaluation on RVL-CDIP
+
+EfficientNetV2-S, Civet-S4-4, Civet-S8-4 and Civet-S16-4 were also trained and tested on a balanced subset of
+RVL-CDIP (https://adamharley.com/rvl-cdip/), with 16 classes and grayscale images.
+
+### Subset
+
+The subset uses the official 16 classes and the official train, validation and test splits. It takes 750 training,
+200 validation and 310 test images per class, which gives 12,000, 3,200 and 4,960 images. For each split and class,
+the candidate paths are sorted and permuted with `numpy.random.RandomState(42)`, and images are taken in that order.
+The splits are processed in the order train, validation, test. A validation candidate is skipped if its file is
+identical (MD5) to a selected training image or if its 256-bit difference hash (dHash) is within Hamming distance 10
+of one. A test candidate is skipped under the same rule against the selected training and validation images. This
+skipped 132 validation and 217 test candidates. In the final subset no file is shared across splits and the nearest
+cross-split dHash distance is 11. The training seeds do not change the subset.
+
+`manifest/manifest_rvl_cdip_balanced.csv` lists the 20,160 images with the columns `id` (official relative path
+without extension, with `/` replaced by `_`), `sumber_path` (official relative path), `kelas` (class name), `y`
+(official class index), `split` and `urutan_acak` (position in the seeded permutation). `manifest/info_sampling.json`
+records the sampling rule, the counts and the SHA-256 of the archive and the manifest. The images themselves are not
+redistributed.
+
+Build the subset from the official archive `rvl-cdip.tar.gz` and the label files `train.txt`, `val.txt` and
+`test.txt` that are distributed with it, both from the source above. `--labels` is the folder
+that holds the three label files:
+
+```bash
+python build_rvl_cdip.py --archive rvl-cdip.tar.gz --labels labels --out rvl_cdip --manifest manifest/manifest_rvl_cdip_balanced.csv
+```
+
+This reads the archive once and writes the original TIFF files to `rvl_cdip/{train,val,test}/<class>/<id>.tif`
+together with `rvl_cdip/classes.txt`. Without `--manifest` the script repeats the sampling and the near-duplicate
+filter and writes a new manifest and `info_sampling.json` to `rvl_cdip/`, which are identical to the files in
+`manifest/`.
+
+### Training and evaluation
+
+The same `train.py` and `evaluate.py` are used, with the same settings as above (micro-batch 16 x accumulation 4 for
+all four models). The class folders and the 16 classifier outputs come from `rvl_cdip/classes.txt`. The grayscale
+images go through the same preprocessing and are read as RGB with three identical channels.
+
+```bash
+python train.py --data-root rvl_cdip --config Civet-S16-4 --seeds 0 1 2 3 4 --out runs_rvl --cache cache_rvl
+python evaluate.py --data-root rvl_cdip --checkpoints runs_rvl/Civet-S16-4/seed*/checkpoint.pt --cache cache_rvl --out results/eval_rvl.csv
+```
+
+With 12,000 training images one epoch has 187 optimizer steps, so training takes 2,805 steps.
+
+### Results
+
+Test results at epoch 15 with FP32 inference, five seeds per model (`results/rvl_cdip_per_seed.csv`). Accuracy and
+macro-F1 are the mean and sample standard deviation over seeds. Test errors are the mean per run out of 4,960, with
+the minimum and maximum in parentheses.
+
+| Model | Parameters (M) | Val accuracy (%) | Test accuracy (%) | Test macro-F1 (%) | Test errors |
+|---|---|---|---|---|---|
+| EfficientNetV2-S | 20.20 | 83.93 ± 0.46 | 84.41 ± 0.34 | 84.36 ± 0.37 | 773.4 (758-800) |
+| Civet-S4-4 | 7.49 | 76.62 ± 0.99 | 77.15 ± 0.57 | 77.12 ± 0.61 | 1133.2 (1090-1161) |
+| Civet-S8-4 | 8.09 | 80.09 ± 0.48 | 80.67 ± 0.65 | 80.66 ± 0.67 | 958.6 (924-1004) |
+| Civet-S16-4 | 12.51 | 85.63 ± 0.30 | 85.74 ± 0.17 | 85.71 ± 0.18 | 707.2 (693-715) |
+
+Civet-S16-4 has a higher test accuracy than EfficientNetV2-S in all five seeds, and the order Civet-S4-4 < Civet-S8-4
+< Civet-S16-4 holds in every seed.
+
+### Released models
+
+The 20 checkpoints are attached to [release v1.1](../../releases/tag/v1.1). Each holds the 16 RVL-CDIP class names in
+`classes`. Test errors are counted with `evaluate.py` (FP32) on the 4,960 test images.
+
+| File | Model | Seed | Size (MB) | Test accuracy (%) | Test errors |
+|---|---|---|---|---|---|
+| `rvl-cdip_efficientnetv2-s_seed0.pt` | EfficientNetV2-S | 0 | 81.7 | 84.70 | 759 |
+| `rvl-cdip_efficientnetv2-s_seed1.pt` | EfficientNetV2-S | 1 | 81.7 | 84.72 | 758 |
+| `rvl-cdip_efficientnetv2-s_seed2.pt` | EfficientNetV2-S | 2 | 81.7 | 84.35 | 776 |
+| `rvl-cdip_efficientnetv2-s_seed3.pt` | EfficientNetV2-S | 3 | 81.7 | 83.87 | 800 |
+| `rvl-cdip_efficientnetv2-s_seed4.pt` | EfficientNetV2-S | 4 | 81.7 | 84.40 | 774 |
+| `rvl-cdip_civet-s4-4_seed0.pt` | Civet-S4-4 | 0 | 30.0 | 78.02 | 1090 |
+| `rvl-cdip_civet-s4-4_seed1.pt` | Civet-S4-4 | 1 | 30.0 | 77.32 | 1125 |
+| `rvl-cdip_civet-s4-4_seed2.pt` | Civet-S4-4 | 2 | 30.0 | 76.59 | 1161 |
+| `rvl-cdip_civet-s4-4_seed3.pt` | Civet-S4-4 | 3 | 30.0 | 76.69 | 1156 |
+| `rvl-cdip_civet-s4-4_seed4.pt` | Civet-S4-4 | 4 | 30.0 | 77.14 | 1134 |
+| `rvl-cdip_civet-s8-4_seed0.pt` | Civet-S8-4 | 0 | 32.4 | 81.23 | 931 |
+| `rvl-cdip_civet-s8-4_seed1.pt` | Civet-S8-4 | 1 | 32.4 | 81.37 | 924 |
+| `rvl-cdip_civet-s8-4_seed2.pt` | Civet-S8-4 | 2 | 32.4 | 79.76 | 1004 |
+| `rvl-cdip_civet-s8-4_seed3.pt` | Civet-S8-4 | 3 | 32.4 | 80.44 | 970 |
+| `rvl-cdip_civet-s8-4_seed4.pt` | Civet-S8-4 | 4 | 32.4 | 80.56 | 964 |
+| `rvl-cdip_civet-s16-4_seed0.pt` | Civet-S16-4 | 0 | 50.4 | 85.77 | 706 |
+| `rvl-cdip_civet-s16-4_seed1.pt` | Civet-S16-4 | 1 | 50.4 | 85.62 | 713 |
+| `rvl-cdip_civet-s16-4_seed2.pt` | Civet-S16-4 | 2 | 50.4 | 85.58 | 715 |
+| `rvl-cdip_civet-s16-4_seed3.pt` | Civet-S16-4 | 3 | 50.4 | 86.03 | 693 |
+| `rvl-cdip_civet-s16-4_seed4.pt` | Civet-S16-4 | 4 | 50.4 | 85.71 | 709 |
+
+```bash
+python predict.py --weights rvl-cdip_civet-s16-4_seed0.pt page.tif
+```
+
 ## Data availability
 
 The admission images contain personal data of the applicants, so the dataset is not released. The released models
-output a class label and class probabilities only.
+output a class label and class probabilities only. The RVL-CDIP subset is defined by
+`manifest/manifest_rvl_cdip_balanced.csv` and is rebuilt from the official archive with `build_rvl_cdip.py`.
 
 ## License
 

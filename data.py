@@ -8,6 +8,7 @@ from torch.utils.data import Dataset
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 STORED_SIDE = 512
+IMAGE_FILES = (".jpg", ".tif")
 
 
 def to_stored_jpeg(path):
@@ -32,13 +33,22 @@ def to_input(img, res, mean, std):
     return (x - torch.tensor(mean).view(3, 1, 1)) / torch.tensor(std).view(3, 1, 1)
 
 
+def class_names(data_root, class_dirs=None, default=None):
+    if class_dirs:
+        return list(class_dirs)
+    f = Path(data_root) / "classes.txt"
+    if f.exists():
+        return [c.strip() for c in f.read_text().splitlines() if c.strip()]
+    return list(default)
+
+
 def list_split(data_root, split, class_dirs):
     paths, labels = [], []
     for y, c in enumerate(class_dirs):
         d = Path(data_root) / split / c
         if not d.is_dir():
             raise FileNotFoundError(f"missing class folder: {d}")
-        files = sorted(f for f in d.iterdir() if f.is_file() and f.suffix.lower() == ".jpg")
+        files = sorted(f for f in d.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_FILES)
         paths += files
         labels += [y] * len(files)
     return paths, np.asarray(labels, dtype=np.int64)
@@ -47,7 +57,7 @@ def list_split(data_root, split, class_dirs):
 def build_cache(paths, data_root, cache_root, workers=8):
     from concurrent.futures import ThreadPoolExecutor
     data_root, cache_root = Path(data_root), Path(cache_root)
-    out = [cache_root / Path(p).relative_to(data_root) for p in paths]
+    out = [(cache_root / Path(p).relative_to(data_root)).with_suffix(".jpg") for p in paths]
 
     def one(pair):
         src, dst = pair

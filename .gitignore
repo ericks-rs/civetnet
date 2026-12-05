@@ -10,3 +10,6 @@ runs/
 data/
 .venv/
 venv/
+rvl_cdip/
+cache_rvl/
+runs_rvl/

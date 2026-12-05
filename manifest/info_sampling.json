@@ -1,0 +1,54 @@
+{
+  "dataset": "balanced subset of RVL-CDIP",
+  "source": "https://adamharley.com/rvl-cdip/",
+  "archive": "rvl-cdip.tar.gz",
+  "archive_sha256": "3577e655813922098cd776422479017be37612ec17a65076b1b62199bf8b28a2",
+  "sampling_seed": 42,
+  "rule": "for each official split and class: candidate paths sorted, permuted with numpy.random.RandomState(42).permutation, taken in that order without replacement until 750 (train), 200 (val) or 310 (test) images; splits processed in the order train, val, test; a val candidate is skipped if its file MD5 equals, or its 256-bit dHash is within Hamming distance 10 of, a selected train image; a test candidate is skipped under the same rule against the selected train and val images",
+  "dhash": "grayscale, EXIF orientation applied, resized to 17 x 16 (bilinear), sign of horizontal differences, 256 bits",
+  "images_per_class": {
+    "train": 750,
+    "val": 200,
+    "test": 310
+  },
+  "total": {
+    "train": 12000,
+    "val": 3200,
+    "test": 4960
+  },
+  "classes": [
+    "letter",
+    "form",
+    "email",
+    "handwritten",
+    "advertisement",
+    "scientific_report",
+    "scientific_publication",
+    "specification",
+    "file_folder",
+    "news_article",
+    "budget",
+    "invoice",
+    "presentation",
+    "questionnaire",
+    "resume",
+    "memo"
+  ],
+  "skipped_near_duplicate": {
+    "val": 132,
+    "test": 217
+  },
+  "skipped_unreadable": 0,
+  "cross_split_identical_md5": 0,
+  "cross_split_min_dhash_distance": 11,
+  "manifest": "manifest_rvl_cdip_balanced.csv",
+  "manifest_sha256": "d24d0deb542e24d516c7ca2b4dee96308a8d4ac66b195548bfed95e62eb6750e",
+  "manifest_columns": {
+    "id": "official relative path without extension, '/' replaced by '_'",
+    "sumber_path": "official relative path in the archive and label files",
+    "kelas": "class name",
+    "y": "official class index (0-15)",
+    "split": "official split",
+    "urutan_acak": "position in the seeded permutation"
+  }
+}

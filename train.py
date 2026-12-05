@@ -10,7 +10,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from civetnet import CLASSES, CONFIGS, IMAGE_SIZE, build_model, normalization
-from data import DocumentImages, build_cache, list_split, seed_worker
+from data import DocumentImages, build_cache, class_names, list_split, seed_worker
 
 EPOCHS = 15
 RECIPES = {
@@ -47,12 +47,12 @@ def predict(model, loader, amp=True):
     return torch.cat(out).numpy()
 
 
-def train_one(config, seed, train_set, val_set, out_dir, workers=4):
+def train_one(config, seed, train_set, val_set, out_dir, classes=CLASSES, workers=4):
     family = CONFIGS[config][0]
     r = RECIPES[family]
     torch.manual_seed(seed)
     np.random.seed(seed)
-    model, head = build_model(config, len(CLASSES), pretrained=True)
+    model, head = build_model(config, len(classes), pretrained=True)
     model = model.cuda()
     opt = make_optimizer(model, head, r)
     scaler = torch.amp.GradScaler("cuda")
@@ -110,7 +110,7 @@ def train_one(config, seed, train_set, val_set, out_dir, workers=4):
 
     out_dir.mkdir(parents=True, exist_ok=True)
     state = {k: v.detach().cpu() for k, v in model.state_dict().items()}
-    torch.save({"config": config, "classes": CLASSES, "image_size": IMAGE_SIZE, "seed": seed, "epoch": epoch,
+    torch.save({"config": config, "classes": list(classes), "image_size": IMAGE_SIZE, "seed": seed, "epoch": epoch,
                 "state_dict": state}, out_dir / "checkpoint.pt")
     with open(out_dir / "log.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(log[0]))
@@ -125,15 +125,17 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
     ap.add_argument("--out", default="runs")
     ap.add_argument("--cache", default="cache512", help="folder for the stored 512 px JPEG images")
-    ap.add_argument("--class-dirs", nargs=len(CLASSES), default=CLASSES,
-                    help="class folder names, in the order of civetnet.CLASSES")
+    ap.add_argument("--class-dirs", nargs="+", default=None,
+                    help="class folder names in class order (default: <data-root>/classes.txt, else civetnet.CLASSES)")
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
 
+    classes = class_names(a.data_root, a.class_dirs, CLASSES)
+    print(f"{len(classes)} classes: {', '.join(classes)}", flush=True)
     mean, std = normalization(a.config)
     sets = {}
     for split, augment in (("train", True), ("val", False)):
-        paths, labels = list_split(a.data_root, split, a.class_dirs)
+        paths, labels = list_split(a.data_root, split, classes)
         cache = build_cache(paths, a.data_root, a.cache)
         sets[split] = DocumentImages(cache, labels, IMAGE_SIZE, mean, std, augment)
         print(f"{split}: {len(paths)} images", flush=True)
@@ -142,7 +144,7 @@ def main():
         if (out_dir / "checkpoint.pt").exists():
             print(f"skip {out_dir} (checkpoint exists)")
             continue
-        train_one(a.config, seed, sets["train"], sets["val"], out_dir, a.workers)
+        train_one(a.config, seed, sets["train"], sets["val"], out_dir, classes, a.workers)
 
 
 if __name__ == "__main__":
