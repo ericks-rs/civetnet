@@ -181,6 +181,12 @@ python train.py --data-root DATA --config Civet-S16-4 --seeds 0 1 2 3 4 --out ru
 python evaluate.py --data-root DATA --checkpoints runs/Civet-S16-4/seed*/checkpoint.pt --out results/eval.csv
 ```
 
+PowerShell passes `seed*` to Python unexpanded, so list the checkpoints explicitly:
+
+```powershell
+python evaluate.py --data-root DATA --checkpoints (Get-ChildItem runs/Civet-S16-4/seed*/checkpoint.pt).FullName --out results/eval.csv
+```
+
 **Table 4.** Model-specific training settings for the admission dataset
 
 | Setting | CivetNet (10 configurations) | EfficientNetV2-S | ViT-S/16 | CvT-13 |
@@ -203,7 +209,7 @@ Residual gradients carried over to the first optimizer step of the next epoch fo
 All models use 15 epochs, a linear warmup over the first epoch followed by cosine decay, gradient clipping at norm
 1.0 and FP16 mixed precision with gradient scaling. The epoch-15 checkpoint is used. Seeds 0 to 4 control the
 initialization, data order, augmentation and stochastic regularization. Evaluation runs on the GPU with FP32 inference
-and a batch size of 32, with TF32 disabled so that newer GPUs give the same FP32 results. GPU training is not bit-wise deterministic, so a new run gives close but not identical numbers.
+and a batch size of 32, with TF32 disabled. GPU training is not bit-wise deterministic, so a new run gives close but not identical numbers.
 
 ## Results
 
@@ -247,6 +253,10 @@ GFLOPs count one multiply-accumulate as two operations for one 384 x 384 image. 
 | EfficientNetV2-S | 29.4 | 2.4 | 3.4 | 0.0 | 35.2 |
 | ViT-S/16 | 29.8 | 2.0 | 4.2 | 0.0 | 36.0 |
 | CvT-13 | 25.6 | 2.8 | 7.4 | 0.0 | 35.8 |
+
+`evaluate.py` reports the total false acceptance. The split into admission and public images needs the source of each
+Unrecognized test image, which is not released with the dataset, so the per-run split is given in
+`results/classification_per_seed.csv` (`test_false_acceptance_admission` and `test_false_acceptance_public`).
 
 ![Fig. 4](assets/truncation_depth.png)
 
@@ -333,11 +343,13 @@ filter and writes a new manifest and `info_sampling.json` to `rvl_cdip/`, which 
 ### Training and evaluation
 
 The same `train.py` and `evaluate.py` are used, with the same settings as above (micro-batch 16 x accumulation 4 for
-all five models). The class folders and the 16 classifier outputs come from `rvl_cdip/classes.txt`. The grayscale
-images go through the same preprocessing and are read as RGB with three identical channels.
+all five models). The class folders and the 16 classifier outputs come from `rvl_cdip/classes.txt`. With
+`--grayscale` the 512 px images are stored as 8-bit grayscale JPEG, as in the paper, and are read as RGB with three
+identical channels. The released RVL-CDIP checkpoints were trained this way, so `evaluate.py` and `predict.py` also
+take `--grayscale` for them. Checkpoints trained with `--grayscale` record it and need no flag.
 
 ```bash
-python train.py --data-root rvl_cdip --config Civet-S16-4 --seeds 0 1 2 3 4 --out runs_rvl --cache cache_rvl
+python train.py --data-root rvl_cdip --config Civet-S16-4 --seeds 0 1 2 3 4 --out runs_rvl --cache cache_rvl --grayscale
 python evaluate.py --data-root rvl_cdip --checkpoints runs_rvl/Civet-S16-4/seed*/checkpoint.pt --cache cache_rvl --out results/eval_rvl.csv
 ```
 
@@ -360,7 +372,7 @@ Test results at epoch 15 with FP32 inference, five seeds per model (`results/rvl
 ### Released models
 
 The 25 checkpoints are attached to [release v1.1](../../releases/tag/v1.1). Each holds the 16 RVL-CDIP class names in
-`classes`. Test errors are counted with `evaluate.py` (FP32) on the 4,960 test images.
+`classes`. Test errors are counted with `evaluate.py --grayscale` (FP32) on the 4,960 test images.
 
 | File | Model | Seed | Size (MB) | Test accuracy (%) | Test errors |
 |---|---|---|---|---|---|
@@ -391,7 +403,7 @@ The 25 checkpoints are attached to [release v1.1](../../releases/tag/v1.1). Each
 | `rvl-cdip_civet-full-4_seed4.pt` | Civet-Full-4 | 4 | 112.2 | 86.55 | 667 |
 
 ```bash
-python predict.py --weights rvl-cdip_civet-s16-4_seed0.pt page.tif
+python predict.py --weights rvl-cdip_civet-s16-4_seed0.pt --grayscale page.tif
 ```
 
 ## Data availability

@@ -11,14 +11,14 @@ STORED_SIDE = 512
 IMAGE_FILES = (".jpg", ".tif")
 
 
-def to_stored_jpeg(path):
+def to_stored_jpeg(path, grayscale=False):
     import cv2
     with Image.open(path) as img:
         img = ImageOps.exif_transpose(img)
         if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
             rgba = img.convert("RGBA")
             img = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba)
-        a = np.asarray(img.convert("RGB"))
+        a = np.asarray(img.convert("L" if grayscale else "RGB"))
     h, w = a.shape[:2]
     s = STORED_SIDE / max(h, w)
     a = cv2.resize(a, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
@@ -54,9 +54,9 @@ def list_split(data_root, split, class_dirs):
     return paths, np.asarray(labels, dtype=np.int64)
 
 
-def build_cache(paths, data_root, cache_root, workers=8):
+def build_cache(paths, data_root, cache_root, grayscale=False, workers=8):
     from concurrent.futures import ThreadPoolExecutor
-    data_root, cache_root = Path(data_root), Path(cache_root)
+    data_root, cache_root = Path(data_root), Path(cache_root) / ("gray" if grayscale else "rgb")
     out = [(cache_root / Path(p).relative_to(data_root)).with_suffix(".jpg") for p in paths]
 
     def one(pair):
@@ -64,7 +64,7 @@ def build_cache(paths, data_root, cache_root, workers=8):
         if dst.exists() and dst.stat().st_mtime >= Path(src).stat().st_mtime:
             return
         dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(to_stored_jpeg(src))
+        dst.write_bytes(to_stored_jpeg(src, grayscale))
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, zip(paths, out)))
     return out

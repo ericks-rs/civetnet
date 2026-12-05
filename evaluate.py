@@ -37,6 +37,8 @@ def main():
     ap.add_argument("--cache", default="cache512")
     ap.add_argument("--class-dirs", nargs="+", default=None,
                     help="class folder names in class order (default: <data-root>/classes.txt, else the checkpoint classes)")
+    ap.add_argument("--grayscale", action="store_true",
+                    help="store the 512 px JPEG images as 8-bit grayscale (default: as recorded in the checkpoint)")
     ap.add_argument("--out", default="results/eval.csv")
     ap.add_argument("--save-prob", default=None, help="folder to save the probabilities (.npy) per checkpoint and split")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -44,14 +46,15 @@ def main():
     torch.backends.cudnn.allow_tf32 = False
     torch.backends.cuda.matmul.allow_tf32 = False
 
-    classes = load_checkpoint(a.checkpoints[0])[1]["classes"]
+    first = load_checkpoint(a.checkpoints[0])[1]
+    classes, grayscale = first["classes"], a.grayscale or first.get("grayscale", False)
     dirs = class_names(a.data_root, a.class_dirs, classes)
     if len(dirs) != len(classes):
         raise ValueError(f"{len(dirs)} class folders but {len(classes)} classes in the checkpoint")
     data = {}
     for split in a.splits:
         paths, labels = list_split(a.data_root, split, dirs)
-        data[split] = (build_cache(paths, a.data_root, a.cache), labels)
+        data[split] = (build_cache(paths, a.data_root, a.cache, grayscale), labels)
     rows = []
     for ck in a.checkpoints:
         model, meta = load_checkpoint(ck, a.device)

@@ -47,7 +47,7 @@ def predict(model, loader, amp=True):
     return torch.cat(out).numpy()
 
 
-def train_one(config, seed, train_set, val_set, out_dir, classes=CLASSES, workers=4):
+def train_one(config, seed, train_set, val_set, out_dir, classes=CLASSES, grayscale=False, workers=4):
     family = CONFIGS[config][0]
     r = RECIPES[family]
     torch.manual_seed(seed)
@@ -110,8 +110,8 @@ def train_one(config, seed, train_set, val_set, out_dir, classes=CLASSES, worker
 
     out_dir.mkdir(parents=True, exist_ok=True)
     state = {k: v.detach().cpu() for k, v in model.state_dict().items()}
-    torch.save({"config": config, "classes": list(classes), "image_size": IMAGE_SIZE, "seed": seed, "epoch": epoch,
-                "state_dict": state}, out_dir / "checkpoint.pt")
+    torch.save({"config": config, "classes": list(classes), "image_size": IMAGE_SIZE, "grayscale": grayscale,
+                "seed": seed, "epoch": epoch, "state_dict": state}, out_dir / "checkpoint.pt")
     with open(out_dir / "log.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(log[0]))
         w.writeheader()
@@ -127,6 +127,7 @@ def main():
     ap.add_argument("--cache", default="cache512", help="folder for the stored 512 px JPEG images")
     ap.add_argument("--class-dirs", nargs="+", default=None,
                     help="class folder names in class order (default: <data-root>/classes.txt, else civetnet.CLASSES)")
+    ap.add_argument("--grayscale", action="store_true", help="store the 512 px JPEG images as 8-bit grayscale")
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
 
@@ -136,7 +137,7 @@ def main():
     sets = {}
     for split, augment in (("train", True), ("val", False)):
         paths, labels = list_split(a.data_root, split, classes)
-        cache = build_cache(paths, a.data_root, a.cache)
+        cache = build_cache(paths, a.data_root, a.cache, a.grayscale)
         sets[split] = DocumentImages(cache, labels, IMAGE_SIZE, mean, std, augment)
         print(f"{split}: {len(paths)} images", flush=True)
     for seed in a.seeds:
@@ -144,7 +145,7 @@ def main():
         if (out_dir / "checkpoint.pt").exists():
             print(f"skip {out_dir} (checkpoint exists)")
             continue
-        train_one(a.config, seed, sets["train"], sets["val"], out_dir, classes, a.workers)
+        train_one(a.config, seed, sets["train"], sets["val"], out_dir, classes, a.grayscale, a.workers)
 
 
 if __name__ == "__main__":

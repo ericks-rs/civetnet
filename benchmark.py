@@ -16,11 +16,11 @@ def count_params(model):
     return sum(p.numel() for p in model.parameters())
 
 
-def count_gflops(config):
+def count_gflops(config, num_classes=len(CLASSES)):
     import timm
     from torch.utils.flop_counter import FlopCounterMode
     timm.layers.set_fused_attn(False)
-    m, _ = build_model(config, len(CLASSES))
+    m, _ = build_model(config, num_classes)
     m.train()
     for mod in m.modules():
         if isinstance(mod, (torch.nn.Dropout, torch.nn.modules.batchnorm._BatchNorm)) or "DropPath" in type(mod).__name__:
@@ -68,8 +68,9 @@ def main():
         onnx_path, diff, same, size_mb = export(ck)
         meta = torch.load(ck, map_location="cpu", weights_only=True)
         c = meta["config"]
-        m, _ = build_model(c, len(CLASSES))
-        row = {"config": c, "params_m": round(count_params(m) / 1e6, 2), "gflops": round(count_gflops(c), 2),
+        n = len(meta["classes"])
+        m, _ = build_model(c, n)
+        row = {"config": c, "params_m": round(count_params(m) / 1e6, 2), "gflops": round(count_gflops(c, n), 2),
                "onnx_mb": round(size_mb, 1), "max_abs_diff": diff, "same_argmax": same}
         for th in (1, 4):
             med, p95 = latency(onnx_path, th)
