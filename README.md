@@ -19,7 +19,7 @@ weights are attached to the [GitHub release](../../releases) and are not stored 
 
 The class indices 0 to 6 follow the row order of Table 1.
 
-**Table 1.** Class definitions and number of images in each partition
+**Table 1.** Class definitions and image counts by dataset partition
 
 | Class | Definition | Training | Validation | Test | Total |
 |---|---|---|---|---|---|
@@ -34,7 +34,7 @@ The class indices 0 to 6 follow the row order of Table 1.
 
 ![Fig. 1](assets/dataset_examples.png)
 
-**Fig. 1.** Representative examples of the seven classes. Personal information in the admission documents has been redacted for publication. The three Unrecognized examples are taken, from left to right, from DocLayNet, MIDV-2020 and MS COCO. The MIDV-2020 image is licensed under CC BY-SA 2.5 and contains a face image produced with Generated Photos. The COCO photograph is "Naha Bus Terminal" by Kzaral, licensed under CC BY 2.0.
+**Fig. 1.** Representative examples of seven classes with personal information redacted for publication. Unrecognized examples (left to right): DocLayNet, MIDV-2020 and MS COCO. The MIDV-2020 image (CC BY-SA 2.5) contains a face image produced with Generated Photos. The COCO photograph is "Naha Bus Terminal" by Kzaral (CC BY 2.0).
 
 The DocLayNet example is licensed under CDLA-Permissive-1.0.
 
@@ -64,13 +64,13 @@ normalization and a linear classifier with seven outputs.
 
 ![Fig. 2](assets/architecture.png)
 
-**Fig. 2.** Overall architecture of CivetNet. The retained EfficientNetV2-S stages depend on the truncation point (S4, S8 or S16). Tensor shapes exclude the batch dimension. The classifier output shown is for the seven-class university admission dataset. The RVL-CDIP classifier has 16 outputs.
+**Fig. 2.** CivetNet architecture at truncation points S4, S8 and S16. Tensor shapes exclude the batch dimension. The classifier has seven outputs as shown or 16 for RVL-CDIP.
 
 ![Fig. 3](assets/truncation_points.png)
 
-**Fig. 3.** Retained and removed components of EfficientNetV2-S at each truncation point. Channels and output strides refer to the complete backbone. Stage width reflects the number of blocks in each stage.
+**Fig. 3.** EfficientNetV2-S components retained and removed at each truncation point. Channels and output strides refer to the complete backbone. Stage widths represent block counts.
 
-**Table 3.** Architectural configurations of CivetNet. Each truncated configuration is evaluated with 2, 4 and 8 Transformer blocks
+**Table 3.** Architectural configurations of CivetNet
 
 | Configuration | Output stride | Retained EfficientNetV2-S components | Retained feature map (C x H x W) | Average pooling (kernel = stride) | Projection input → output | Tokens | Transformer blocks |
 |---|---|---|---|---|---|---|---|
@@ -181,7 +181,7 @@ python train.py --data-root DATA --config Civet-S16-4 --seeds 0 1 2 3 4 --out ru
 python evaluate.py --data-root DATA --checkpoints runs/Civet-S16-4/seed*/checkpoint.pt --out results/eval.csv
 ```
 
-**Table 4.** Training configurations of each model family
+**Table 4.** Model-specific training settings for the admission dataset
 
 | Setting | CivetNet (10 configurations) | EfficientNetV2-S | ViT-S/16 | CvT-13 |
 |---|---|---|---|---|
@@ -198,7 +198,7 @@ python evaluate.py --data-root DATA --checkpoints runs/Civet-S16-4/seed*/checkpo
 | Dropout | 0.1 (token embeddings, attention weights, MLP) | 0 (timm default) | 0 (timm default) | 0 (checkpoint configuration) |
 | Classifier initialization | Truncated normal (std 0.02), bias 0 | timm default | Zero | Zero |
 
-For ViT-S/16 and CvT-13, residual gradients carry over to the first optimizer step of the next epoch. For the RVL-CDIP subset, CivetNet and EfficientNetV2-S use 187 optimizer steps per epoch and 2,805 steps in total. The additional warmup after unfreezing in CivetNet comprises 187 optimizer steps. Residual gradients carry over to the first optimizer step of the next epoch.
+Residual gradients carried over to the first optimizer step of the next epoch for ViT-S/16 and CvT-13 on admission data and for all RVL-CDIP configurations. RVL-CDIP training used 187 optimizer steps per epoch (2,805 total) and a 187-step post-unfreezing group warmup for CivetNet.
 
 All models use 15 epochs, a linear warmup over the first epoch followed by cosine decay, gradient clipping at norm
 1.0 and FP16 mixed precision with gradient scaling. The epoch-15 checkpoint is used. Seeds 0 to 4 control the
@@ -212,7 +212,7 @@ The tables and figures below are those of the paper. The per-seed values are in
 GFLOPs count one multiply-accumulate as two operations for one 384 x 384 image. Latency is measured with ONNX Runtime
 1.23.2 on an Intel Core i7-10875H, FP32 ONNX (opset 17), batch size 1, 10 warmup and 60 timed runs.
 
-**Table 5.** Classification performance, model complexity and CPU inference latency on the university admission dataset. Accuracy and macro-F1 are reported as mean ± sample standard deviation across five random seeds. Error counts represent the mean per run, with the minimum and maximum test error counts given in parentheses. Model size refers to the FP32 ONNX file size. Median latencies are reported for one (1T) and four (4T) intra-op threads. Differences in the text are calculated from unrounded values.
+**Table 5.** Classification performance, model complexity and CPU inference latency on the admission dataset. Accuracy and macro-F1 are reported as mean ± sample standard deviation across five seeds. Error counts are means per run, with test ranges in parentheses. ONNX sizes refer to FP32 files. Median latencies use one (1T) or four (4T) intra-op threads. Differences in the text use unrounded values.
 
 | Configuration | Validation accuracy (%) | Validation errors | Test accuracy (%) | Test macro-F1 (%) | Test errors (range) | Parameters (M) | GFLOPs | ONNX size (MB) | Median 1T (ms) | Median 4T (ms) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -230,7 +230,7 @@ GFLOPs count one multiply-accumulate as two operations for one 384 x 384 image. 
 | ViT-S/16 | 99.69 ± 0.04 | 4.4 | 98.34 ± 0.09 | 98.36 ± 0.08 | 36.0 (34-38) | 21.81 | 30.98 | 87.4 | 352.6 | 124.7 |
 | CvT-13 | 99.26 ± 0.06 | 10.4 | 98.35 ± 0.08 | 98.36 ± 0.08 | 35.8 (34-38) | 19.62 | 32.54 | 78.7 | 449.8 | 198.9 |
 
-**Table 6.** Mean test error counts by operational error type on the university admission dataset across five random seeds. False rejection and misassignment refer to 1,860 target images. False acceptance is reported separately for 277 non-target admission images and 33 public dataset images.
+**Table 6.** Mean test error counts across five seeds on the admission dataset. False rejection and misassignment refer to 1,860 target images. False acceptance counts are separated by source (277 non-target admission images and 33 public dataset images).
 
 | Configuration | False rejection | Misassignment | False acceptance (admission images) | False acceptance (public images) | Total |
 |---|---|---|---|---|---|
@@ -250,11 +250,11 @@ GFLOPs count one multiply-accumulate as two operations for one 384 x 384 image. 
 
 ![Fig. 4](assets/truncation_depth.png)
 
-**Fig. 4.** Effect of CNN truncation and Transformer depth on the university admission dataset. (a) Mean test accuracy ± sample standard deviation across five seeds and (b) median CPU inference latency using one and four threads at a fixed depth of four Transformer blocks. (c) Mean test accuracy ± sample standard deviation and (d) median four-thread CPU inference latency across Transformer depths at each CNN truncation point. Reference lines and the shaded accuracy band represent EfficientNetV2-S.
+**Fig. 4.** Effects of CNN truncation and Transformer depth on admission data. (a, b) Test accuracy and median CPU latency (one and four threads) at four Transformer blocks. (c, d) Test accuracy and median four-thread CPU latency across depths at each truncation point. Accuracy is reported as mean ± sample standard deviation across five seeds. Reference lines and the shaded accuracy band represent EfficientNetV2-S.
 
 ![Fig. 5](assets/accuracy_latency.png)
 
-**Fig. 5.** Pareto frontier of mean test accuracy and median four-thread CPU inference latency across 13 configurations evaluated on the university admission dataset. Error bars represent the sample standard deviation across five seeds. The horizontal axis uses a logarithmic scale. The connecting line indicates the non-dominated configurations.
+**Fig. 5.** Pareto frontier of mean test accuracy and median four-thread CPU inference latency on admission data. Error bars show sample standard deviation across five seeds. The latency axis is logarithmic. The line connects non-dominated configurations.
 
 Parameters and GFLOPs are reproduced from the model definitions alone:
 
@@ -347,7 +347,7 @@ With 12,000 training images one epoch has 187 optimizer steps, so training takes
 
 Test results at epoch 15 with FP32 inference, five seeds per model (`results/rvl_cdip_per_seed.csv`).
 
-**Table 7.** Classification performance and parameter count of EfficientNetV2-S and four CivetNet configurations on the balanced subset of RVL-CDIP. Accuracy and macro-F1 are reported as mean ± sample standard deviation across five random seeds. Mean test error counts are calculated across five runs on the same test partition of 4,960 images. The Transformer depth is fixed at four blocks for all CivetNet configurations. Parameter counts refer to the models with 16 output classes. Differences in the text are calculated from unrounded values.
+**Table 7.** Classification performance and parameter counts on the balanced RVL-CDIP subset. Accuracy and macro-F1 are reported as mean ± sample standard deviation across five seeds. Test errors are means per run (4,960 test images). All CivetNet configurations use four Transformer blocks. Parameter counts correspond to 16 output classes. Differences in the text use unrounded values.
 
 | Model | Params (M) | Val. Acc. (%) | Test Acc. (%) | Test Macro-F1 (%) | Mean Test Errors |
 |---|---|---|---|---|---|
