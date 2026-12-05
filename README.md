@@ -15,6 +15,45 @@ Recognition (IJDAR). The repository holds the model definitions of all 13 config
 code, the ONNX export and CPU latency benchmark, an inference script, and the per-seed result tables. The trained
 weights are attached to the [GitHub release](../../releases) and are not stored in the git history.
 
+## Dataset
+
+The class indices 0 to 6 follow the row order of Table 1.
+
+**Table 1.** Class definitions and number of images in each partition
+
+| Class | Definition | Training | Validation | Test | Total |
+|---|---|---|---|---|---|
+| Photograph | Formal portrait of the applicant with a plain background | 750 | 200 | 310 | 1,260 |
+| Diploma | Senior high school diploma or equivalent, alone or with its transcript page | 750 | 200 | 310 | 1,260 |
+| Family Card | Indonesian family card (Kartu Keluarga) | 750 | 200 | 310 | 1,260 |
+| National Identity Card | Indonesian electronic identity card (e-KTP) | 750 | 200 | 310 | 1,260 |
+| Statement Letter | Applicant statement to the university signed by the applicant and a parent or guardian | 750 | 200 | 310 | 1,260 |
+| Regulation Document | Signed statement of compliance with the campus regulations | 750 | 200 | 310 | 1,260 |
+| Unrecognized | Images outside the six target classes (Table 2) | 750 | 200 | 310 | 1,260 |
+| Total |  | 5,250 | 1,400 | 2,170 | 8,820 |
+
+![Fig. 1](assets/dataset_examples.png)
+
+**Fig. 1.** Representative examples of the seven classes. Personal information in the admission documents has been redacted for publication. The three Unrecognized examples are taken, from left to right, from DocLayNet, MIDV-2020 and MS COCO. The MIDV-2020 image is licensed under CC BY-SA 2.5 and contains a face image produced with Generated Photos. The COCO photograph is "Naha Bus Terminal" by Kzaral, licensed under CC BY 2.0.
+
+The DocLayNet example is licensed under CDLA-Permissive-1.0.
+
+**Table 2.** Composition of the Unrecognized class by source
+
+| Source | Content | Training | Validation | Test | Total |
+|---|---|---|---|---|---|
+| Non-target admission images | Admission uploads outside the six target classes | 596 | 178 | 277 | 1,051 |
+| RVL-CDIP | General document images | 10 | 3 | 1 | 14 |
+| DocLayNet | General document images | 15 | 1 | 4 | 20 |
+| DIR300 | General document images | 15 | 1 | 2 | 18 |
+| MIDV-2020 | Mock identity documents | 11 | 2 | 2 | 15 |
+| Rico | Mobile application screenshots | 13 | 1 | 4 | 18 |
+| CORD | Receipt images | 8 | 3 | 2 | 13 |
+| MS COCO | Photographs outside the target portrait category | 22 | 0 | 2 | 24 |
+| WIDER FACE | Photographs outside the target portrait category | 60 | 11 | 16 | 87 |
+| Public datasets (subtotal) |  | 154 | 22 | 33 | 209 |
+| Total |  | 750 | 200 | 310 | 1,260 |
+
 ## Architecture
 
 CivetNet keeps the early stages of a pretrained EfficientNetV2-S and replaces the late CNN stages with a compact
@@ -23,12 +62,22 @@ to 384 dimensions and prefixed with a class token, which gives 145 tokens. The e
 of ViT-S/16 (embedding dimension 384, six heads, MLP dimension 1,536). The final class token passes through layer
 normalization and a linear classifier with seven outputs.
 
-| Configuration | Output stride | Retained EfficientNetV2-S components | Feature map (C x H x W) | Average pooling | Transformer blocks |
-|---|---|---|---|---|---|
-| Civet-S4-{2,4,8} | 4 | stem, stages 1-2 | 48 x 96 x 96 | 8 x 8 | 2, 4, 8 |
-| Civet-S8-{2,4,8} | 8 | stem, stages 1-3 | 64 x 48 x 48 | 4 x 4 | 2, 4, 8 |
-| Civet-S16-{2,4,8} | 16 | stem, stages 1-5 | 160 x 24 x 24 | 2 x 2 | 2, 4, 8 |
-| Civet-Full-4 (control) | 32 | stem, stages 1-6, terminal 1 x 1 convolution | 1,280 x 12 x 12 | none | 4 |
+![Fig. 2](assets/architecture.png)
+
+**Fig. 2.** Overall architecture of CivetNet. The retained EfficientNetV2-S stages depend on the truncation point (S4, S8 or S16). Tensor shapes exclude the batch dimension. The classifier output shown is for the seven-class university admission dataset. The RVL-CDIP classifier has 16 outputs.
+
+![Fig. 3](assets/truncation_points.png)
+
+**Fig. 3.** Retained and removed components of EfficientNetV2-S at each truncation point. Channels and output strides refer to the complete backbone. Stage width reflects the number of blocks in each stage.
+
+**Table 3.** Architectural configurations of CivetNet. Each truncated configuration is evaluated with 2, 4 and 8 Transformer blocks
+
+| Configuration | Output stride | Retained EfficientNetV2-S components | Retained feature map (C x H x W) | Average pooling (kernel = stride) | Projection input → output | Tokens | Transformer blocks |
+|---|---|---|---|---|---|---|---|
+| Civet-S4-2, -4, -8 | 4 | Stem, stages 1-2 | 48 x 96 x 96 | 8 x 8 | 48 → 384 | 145 | 2, 4, 8 |
+| Civet-S8-2, -4, -8 | 8 | Stem, stages 1-3 | 64 x 48 x 48 | 4 x 4 | 64 → 384 | 145 | 2, 4, 8 |
+| Civet-S16-2, -4, -8 | 16 | Stem, stages 1-5 | 160 x 24 x 24 | 2 x 2 | 160 → 384 | 145 | 2, 4, 8 |
+| Civet-Full-4 (control) | 32 | Stem, stages 1-6, terminal 1 x 1 convolution | 1,280 x 12 x 12 | None | 1,280 → 384 | 145 | 4 |
 
 The baselines are EfficientNetV2-S, ViT-S/16 and CvT-13, each with a seven-class linear classifier.
 
@@ -36,24 +85,6 @@ The CNN stages start from `tf_efficientnetv2_s.in21k_ft_in1k` (timm). The Transf
 layer normalization and positional embeddings (resized from 14 x 14 to 12 x 12 with bicubic interpolation) start from
 `vit_small_patch16_224.augreg_in21k_ft_in1k` (timm). The baselines start from `tf_efficientnetv2_s.in21k_ft_in1k`,
 `vit_small_patch16_384.augreg_in21k_ft_in1k` (timm) and `microsoft/cvt-13-384-22k` (Hugging Face).
-
-## Classes
-
-| Index | Class | Definition |
-|---|---|---|
-| 0 | Photograph | formal portrait of the applicant with a plain background |
-| 1 | Diploma | senior high school diploma or equivalent, alone or with the transcript page |
-| 2 | Family Card | Indonesian family card (Kartu Keluarga) |
-| 3 | National Identity Card | Indonesian electronic identity card (e-KTP) |
-| 4 | Statement Letter | applicant statement signed by the applicant and a parent or guardian |
-| 5 | Regulation Document | signed statement of compliance with the campus regulations |
-| 6 | Unrecognized | any image outside the six target classes |
-
-![Examples of the seven classes](assets/dataset_examples.png)
-
-Examples of the seven classes (Fig. 1 of the paper). Personal and sensitive information in the admission documents is
-redacted. The Unrecognized examples are taken, from left to right, from DocLayNet (CDLA-Permissive-1.0), MIDV-2020 (CC BY-SA 2.5,
-face image produced with Generated Photos) and MS COCO ("Naha Bus Terminal" by Kzaral, CC BY 2.0).
 
 ## Repository layout
 
@@ -69,7 +100,7 @@ build_rvl_cdip.py builds the balanced subset of RVL-CDIP from the official archi
 manifest/         manifest_rvl_cdip_balanced.csv and info_sampling.json of the RVL-CDIP subset
 results/          classification_per_seed.csv (65 runs), efficiency.csv (13 configurations) and
                   rvl_cdip_per_seed.csv (25 runs on RVL-CDIP)
-assets/           redacted class examples (Fig. 1 of the paper)
+assets/           figures of the paper (Fig. 1 to Fig. 5)
 ```
 
 ## Setup
@@ -141,7 +172,7 @@ from 0.95 to 1.05 and a translation within 3% of the image size (bilinear, borde
 ## Training and evaluation
 
 The dataset is expected as `<data_root>/{train,val,test}/<class folder>/*.jpg` (or `*.tif`). The class folders are
-named as in the table above, listed in class order in `<data_root>/classes.txt`, or given in class order with
+named as in Table 1, listed in class order in `<data_root>/classes.txt`, or given in class order with
 `--class-dirs`. The number of classes of the model is the number of class folders. The stored 512 px JPEG images are
 written to `--cache` on the first run.
 
@@ -150,18 +181,24 @@ python train.py --data-root DATA --config Civet-S16-4 --seeds 0 1 2 3 4 --out ru
 python evaluate.py --data-root DATA --checkpoints runs/Civet-S16-4/seed*/checkpoint.pt --out results/eval.csv
 ```
 
-Training settings of each model family (Table 4 of the paper):
+**Table 4.** Training configurations of each model family
 
-| Setting | CivetNet | EfficientNetV2-S | ViT-S/16 | CvT-13 |
+| Setting | CivetNet (10 configurations) | EfficientNetV2-S | ViT-S/16 | CvT-13 |
 |---|---|---|---|---|
-| Optimizer | AdamW (0.9, 0.999, eps 1e-8) | RMSpropTF (alpha 0.9, momentum 0.9, eps 1e-3) | SGD, momentum 0.9 | SGD, momentum 0.9 |
-| Learning rate | CNN stages 1e-3, Transformer blocks 3e-5, remaining parameters 3e-3 | 1e-3 | 0.03 | 0.01 |
-| Weight decay | 0.01 | 0 | 0 | 0 |
-| Label smoothing | 0.1 | 0.1 | 0 | 0 |
-| Micro-batch x accumulation | 16 x 4 | 16 x 4 | 16 x 32 | 8 x 64 |
-| Freezing | CNN stages and Transformer blocks frozen in epochs 1-2, then an own one-epoch warmup | none | none | none |
-| Stochastic depth | CNN 0.2 (schedule of the complete backbone), blocks 0 | 0.2 | 0 | 0, 0, 0.1 |
-| Classifier initialization | truncated normal (std 0.02) | timm default | zero | zero |
+| Pretrained weights | EfficientNetV2-S (ImageNet-21k → 1k) and ViT-S/16 at 224 x 224 (ImageNet-21k → 1k) | EfficientNetV2-S (ImageNet-21k → 1k) | ViT-S/16 at 384 x 384 (ImageNet-21k → 1k) | CvT-13 at 384 x 384 (ImageNet-22k → 1k) |
+| Optimizer | AdamW, β1 = 0.9, β2 = 0.999, ε = 10^-8 | RMSpropTF, α = 0.9, momentum 0.9, ε = 10^-3 | SGD, momentum 0.9 | SGD, momentum 0.9 |
+| Base learning rate | CNN stages 1 x 10^-3, Transformer blocks 3 x 10^-5, remaining parameters 3 x 10^-3 | 1 x 10^-3 (all parameters) | 0.03 | 0.01 |
+| Weight decay | 0.01 (all parameters) | 0 | 0 | 0 |
+| Loss | Cross-entropy, label smoothing 0.1 | Cross-entropy, label smoothing 0.1 | Cross-entropy | Cross-entropy |
+| Micro-batch x accumulation steps | 16 x 4 | 16 x 4 | 16 x 32 | 8 x 64 |
+| Nominal effective batch size | 64 | 64 | 512 | 512 |
+| Optimizer steps per epoch / total | 82 / 1,230 | 82 / 1,230 | 10 / 150 | 10 / 150 |
+| Freezing | CNN stages and Transformer blocks frozen in epochs 1-2, then an 82-step group warmup | None | None | None |
+| Stochastic depth | CNN: rate schedule of the complete backbone (maximum 0.2). Transformer blocks: 0 | 0.2 | 0 | 0, 0 and 0.1 per stage |
+| Dropout | 0.1 (token embeddings, attention weights, MLP) | 0 (timm default) | 0 (timm default) | 0 (checkpoint configuration) |
+| Classifier initialization | Truncated normal (std 0.02), bias 0 | timm default | Zero | Zero |
+
+For ViT-S/16 and CvT-13, residual gradients carry over to the first optimizer step of the next epoch. For the RVL-CDIP subset, CivetNet and EfficientNetV2-S use 187 optimizer steps per epoch and 2,805 steps in total. The additional warmup after unfreezing in CivetNet comprises 187 optimizer steps. Residual gradients carry over to the first optimizer step of the next epoch.
 
 All models use 15 epochs, a linear warmup over the first epoch followed by cosine decay, gradient clipping at norm
 1.0 and FP16 mixed precision with gradient scaling. The epoch-15 checkpoint is used. Seeds 0 to 4 control the
@@ -170,30 +207,30 @@ and a batch size of 32, with TF32 disabled so that newer GPUs give the same FP32
 
 ## Results
 
-Seven classes, 1,400 validation and 2,170 test images, five seeds per configuration. Accuracy and macro-F1 are the
-mean and sample standard deviation over seeds. Error counts are the mean per run, with the minimum and maximum test
-error counts in parentheses (`results/classification_per_seed.csv`).
+The tables and figures below are those of the paper. The per-seed values are in
+`results/classification_per_seed.csv` (65 runs) and the complexity and latency values in `results/efficiency.csv`.
+GFLOPs count one multiply-accumulate as two operations for one 384 x 384 image. Latency is measured with ONNX Runtime
+1.23.2 on an Intel Core i7-10875H, FP32 ONNX (opset 17), batch size 1, 10 warmup and 60 timed runs.
 
-| Configuration | Val accuracy (%) | Val macro-F1 (%) | Val errors | Test accuracy (%) | Test macro-F1 (%) | Test errors (range) |
-|---|---|---|---|---|---|---|
-| Civet-S4-2 | 98.97 ± 0.15 | 98.97 ± 0.15 | 14.4 | 97.95 ± 0.11 | 97.97 ± 0.10 | 44.4 (42–47) |
-| Civet-S4-4 | 99.00 ± 0.13 | 98.99 ± 0.14 | 14.0 | 98.12 ± 0.05 | 98.13 ± 0.05 | 40.8 (39–42) |
-| Civet-S4-8 | 98.76 ± 0.16 | 98.75 ± 0.17 | 17.4 | 97.98 ± 0.05 | 97.99 ± 0.05 | 43.8 (42–45) |
-| Civet-S8-2 | 99.17 ± 0.16 | 99.17 ± 0.17 | 11.6 | 98.20 ± 0.12 | 98.22 ± 0.12 | 39.0 (36–42) |
-| Civet-S8-4 | 99.23 ± 0.24 | 99.23 ± 0.25 | 10.8 | 98.18 ± 0.16 | 98.19 ± 0.16 | 39.6 (35–44) |
-| Civet-S8-8 | 99.13 ± 0.19 | 99.12 ± 0.19 | 12.2 | 98.10 ± 0.15 | 98.11 ± 0.16 | 41.2 (37–45) |
-| Civet-S16-2 | 99.57 ± 0.44 | 99.57 ± 0.44 | 6.0 | 98.29 ± 0.15 | 98.31 ± 0.14 | 37.2 (35–43) |
-| **Civet-S16-4** | 99.74 ± 0.10 | 99.74 ± 0.10 | 3.6 | 98.46 ± 0.03 | 98.48 ± 0.02 | 33.4 (33–34) |
-| Civet-S16-8 | 99.77 ± 0.09 | 99.77 ± 0.09 | 3.2 | 98.40 ± 0.04 | 98.41 ± 0.04 | 34.8 (34–36) |
-| Civet-Full-4 | 99.80 ± 0.06 | 99.80 ± 0.06 | 2.8 | 98.40 ± 0.06 | 98.41 ± 0.06 | 34.8 (33–36) |
-| EfficientNetV2-S | 99.81 ± 0.08 | 99.81 ± 0.08 | 2.6 | 98.38 ± 0.05 | 98.40 ± 0.05 | 35.2 (34–37) |
-| ViT-S/16 | 99.69 ± 0.04 | 99.68 ± 0.04 | 4.4 | 98.34 ± 0.09 | 98.36 ± 0.08 | 36.0 (34–38) |
-| CvT-13 | 99.26 ± 0.06 | 99.25 ± 0.06 | 10.4 | 98.35 ± 0.08 | 98.36 ± 0.08 | 35.8 (34–38) |
+**Table 5.** Classification performance, model complexity and CPU inference latency on the university admission dataset. Accuracy and macro-F1 are reported as mean ± sample standard deviation across five random seeds. Error counts represent the mean per run, with the minimum and maximum test error counts given in parentheses. Model size refers to the FP32 ONNX file size. Median latencies are reported for one (1T) and four (4T) intra-op threads. Differences in the text are calculated from unrounded values.
 
-Mean test errors by error type (`results/classification_per_seed.csv`). False rejection is a target image predicted
-as Unrecognized and misassignment is a target image predicted as another target class, both counted over the 1,860
-target test images. False acceptance is an Unrecognized image predicted as a target class, reported separately for the
-277 non-target admission images and the 33 public dataset images.
+| Configuration | Validation accuracy (%) | Validation errors | Test accuracy (%) | Test macro-F1 (%) | Test errors (range) | Parameters (M) | GFLOPs | ONNX size (MB) | Median 1T (ms) | Median 4T (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Civet-S4-2 | 98.97 ± 0.15 | 14.4 | 97.95 ± 0.11 | 97.97 ± 0.10 | 44.4 (42-47) | 3.94 | 7.47 | 15.8 | 83.9 | 28.7 |
+| Civet-S4-4 | 99.00 ± 0.13 | 14.0 | 98.12 ± 0.05 | 98.13 ± 0.05 | 40.8 (39-42) | 7.49 | 8.56 | 30.1 | 96.1 | 32.3 |
+| Civet-S4-8 | 98.76 ± 0.16 | 17.4 | 97.98 ± 0.05 | 97.99 ± 0.05 | 43.8 (42-45) | 14.59 | 10.74 | 58.6 | 121.3 | 43.0 |
+| Civet-S8-2 | 99.17 ± 0.16 | 11.6 | 98.20 ± 0.12 | 98.22 ± 0.12 | 39.0 (36-42) | 4.54 | 10.18 | 18.2 | 110.7 | 36.8 |
+| Civet-S8-4 | 99.23 ± 0.24 | 10.8 | 98.18 ± 0.16 | 98.19 ± 0.16 | 39.6 (35-44) | 8.09 | 11.27 | 32.5 | 123.6 | 41.8 |
+| Civet-S8-8 | 99.13 ± 0.19 | 12.2 | 98.10 ± 0.15 | 98.11 ± 0.16 | 41.2 (37-45) | 15.18 | 13.45 | 61.0 | 148.3 | 50.2 |
+| Civet-S16-2 | 99.57 ± 0.44 | 6.0 | 98.29 ± 0.15 | 98.31 ± 0.14 | 37.2 (35-43) | 8.96 | 14.26 | 35.9 | 165.6 | 53.6 |
+| Civet-S16-4 | 99.74 ± 0.10 | 3.6 | 98.46 ± 0.03 | 98.48 ± 0.02 | 33.4 (33-34) | 12.50 | 15.35 | 50.1 | 182.1 | 57.5 |
+| Civet-S16-8 | 99.77 ± 0.09 | 3.2 | 98.40 ± 0.04 | 98.41 ± 0.04 | 34.8 (34-36) | 19.60 | 17.53 | 78.6 | 208.0 | 66.2 |
+| Civet-Full-4 | 99.80 ± 0.06 | 2.8 | 98.40 ± 0.06 | 98.41 ± 0.06 | 34.8 (33-36) | 27.83 | 19.05 | 111.3 | 224.2 | 74.2 |
+| EfficientNetV2-S | 99.81 ± 0.08 | 2.6 | 98.38 ± 0.05 | 98.40 ± 0.05 | 35.2 (34-37) | 20.19 | 16.73 | 80.6 | 196.5 | 64.3 |
+| ViT-S/16 | 99.69 ± 0.04 | 4.4 | 98.34 ± 0.09 | 98.36 ± 0.08 | 36.0 (34-38) | 21.81 | 30.98 | 87.4 | 352.6 | 124.7 |
+| CvT-13 | 99.26 ± 0.06 | 10.4 | 98.35 ± 0.08 | 98.36 ± 0.08 | 35.8 (34-38) | 19.62 | 32.54 | 78.7 | 449.8 | 198.9 |
+
+**Table 6.** Mean test error counts by operational error type on the university admission dataset across five random seeds. False rejection and misassignment refer to 1,860 target images. False acceptance is reported separately for 277 non-target admission images and 33 public dataset images.
 
 | Configuration | False rejection | Misassignment | False acceptance (admission images) | False acceptance (public images) | Total |
 |---|---|---|---|---|---|
@@ -204,32 +241,20 @@ target test images. False acceptance is an Unrecognized image predicted as a tar
 | Civet-S8-4 | 29.6 | 1.8 | 8.0 | 0.2 | 39.6 |
 | Civet-S8-8 | 26.2 | 4.2 | 10.6 | 0.2 | 41.2 |
 | Civet-S16-2 | 32.2 | 1.8 | 3.0 | 0.2 | 37.2 |
-| **Civet-S16-4** | 28.2 | 2.0 | 3.0 | 0.2 | 33.4 |
+| Civet-S16-4 | 28.2 | 2.0 | 3.0 | 0.2 | 33.4 |
 | Civet-S16-8 | 28.8 | 2.0 | 3.8 | 0.2 | 34.8 |
 | Civet-Full-4 | 29.2 | 2.0 | 3.6 | 0.0 | 34.8 |
 | EfficientNetV2-S | 29.4 | 2.4 | 3.4 | 0.0 | 35.2 |
 | ViT-S/16 | 29.8 | 2.0 | 4.2 | 0.0 | 36.0 |
 | CvT-13 | 25.6 | 2.8 | 7.4 | 0.0 | 35.8 |
 
-Model complexity and CPU latency (`results/efficiency.csv`). GFLOPs count one multiply-accumulate as two operations
-for one 384 x 384 image. Latency is measured with ONNX Runtime 1.23.2 on an Intel Core i7-10875H, FP32 ONNX (opset
-17), batch size 1, 10 warmup and 60 timed runs, with one (1T) and four (4T) intra-op threads.
+![Fig. 4](assets/truncation_depth.png)
 
-| Configuration | Parameters (M) | GFLOPs | ONNX size (MB) | Median 1T (ms) | P95 1T (ms) | Median 4T (ms) | P95 4T (ms) |
-|---|---|---|---|---|---|---|---|
-| Civet-S4-2 | 3.94 | 7.47 | 15.8 | 83.9 | 87.7 | 28.7 | 30.4 |
-| Civet-S4-4 | 7.49 | 8.56 | 30.1 | 96.1 | 98.5 | 32.3 | 34.4 |
-| Civet-S4-8 | 14.59 | 10.74 | 58.6 | 121.3 | 137.8 | 43.0 | 44.8 |
-| Civet-S8-2 | 4.54 | 10.18 | 18.2 | 110.7 | 120.0 | 36.8 | 39.2 |
-| Civet-S8-4 | 8.09 | 11.27 | 32.5 | 123.6 | 130.8 | 41.8 | 44.7 |
-| Civet-S8-8 | 15.18 | 13.45 | 61.0 | 148.3 | 163.7 | 50.2 | 55.4 |
-| Civet-S16-2 | 8.96 | 14.26 | 35.9 | 165.6 | 176.6 | 53.6 | 58.4 |
-| **Civet-S16-4** | 12.50 | 15.35 | 50.1 | 182.1 | 195.8 | 57.5 | 64.0 |
-| Civet-S16-8 | 19.60 | 17.53 | 78.6 | 208.0 | 229.6 | 66.2 | 71.6 |
-| Civet-Full-4 | 27.83 | 19.05 | 111.3 | 224.2 | 243.3 | 74.2 | 78.2 |
-| EfficientNetV2-S | 20.19 | 16.73 | 80.6 | 196.5 | 213.5 | 64.3 | 69.3 |
-| ViT-S/16 | 21.81 | 30.98 | 87.4 | 352.6 | 378.3 | 124.7 | 135.1 |
-| CvT-13 | 19.62 | 32.54 | 78.7 | 449.8 | 483.8 | 198.9 | 205.8 |
+**Fig. 4.** Effect of CNN truncation and Transformer depth on the university admission dataset. (a) Mean test accuracy ± sample standard deviation across five seeds and (b) median CPU inference latency using one and four threads at a fixed depth of four Transformer blocks. (c) Mean test accuracy ± sample standard deviation and (d) median four-thread CPU inference latency across Transformer depths at each CNN truncation point. Reference lines and the shaded accuracy band represent EfficientNetV2-S.
+
+![Fig. 5](assets/accuracy_latency.png)
+
+**Fig. 5.** Pareto frontier of mean test accuracy and median four-thread CPU inference latency across 13 configurations evaluated on the university admission dataset. Error bars represent the sample standard deviation across five seeds. The horizontal axis uses a logarithmic scale. The connecting line indicates the non-dominated configurations.
 
 Parameters and GFLOPs are reproduced from the model definitions alone:
 
@@ -320,20 +345,17 @@ With 12,000 training images one epoch has 187 optimizer steps, so training takes
 
 ### Results
 
-Test results at epoch 15 with FP32 inference, five seeds per model (`results/rvl_cdip_per_seed.csv`). Accuracy and
-macro-F1 are the mean and sample standard deviation over seeds. Test errors are the mean per run out of 4,960, with
-the minimum and maximum in parentheses.
+Test results at epoch 15 with FP32 inference, five seeds per model (`results/rvl_cdip_per_seed.csv`).
 
-| Model | Parameters (M) | Val accuracy (%) | Test accuracy (%) | Test macro-F1 (%) | Test errors |
+**Table 7.** Classification performance and parameter count of EfficientNetV2-S and four CivetNet configurations on the balanced subset of RVL-CDIP. Accuracy and macro-F1 are reported as mean ± sample standard deviation across five random seeds. Mean test error counts are calculated across five runs on the same test partition of 4,960 images. The Transformer depth is fixed at four blocks for all CivetNet configurations. Parameter counts refer to the models with 16 output classes. Differences in the text are calculated from unrounded values.
+
+| Model | Params (M) | Val. Acc. (%) | Test Acc. (%) | Test Macro-F1 (%) | Mean Test Errors |
 |---|---|---|---|---|---|
-| EfficientNetV2-S | 20.20 | 83.93 ± 0.46 | 84.41 ± 0.34 | 84.36 ± 0.37 | 773.4 (758-800) |
-| Civet-S4-4 | 7.49 | 76.63 ± 0.99 | 77.15 ± 0.57 | 77.12 ± 0.61 | 1133.2 (1090-1161) |
-| Civet-S8-4 | 8.09 | 80.09 ± 0.48 | 80.67 ± 0.65 | 80.66 ± 0.67 | 958.6 (924-1004) |
-| Civet-S16-4 | 12.51 | 85.63 ± 0.30 | 85.74 ± 0.17 | 85.71 ± 0.18 | 707.2 (693-715) |
-| Civet-Full-4 | 27.83 | 86.32 ± 0.33 | 86.37 ± 0.27 | 86.39 ± 0.28 | 676.2 (657-689) |
-
-Civet-S16-4 and Civet-Full-4 have a higher test accuracy than EfficientNetV2-S in all five seeds, and the order
-Civet-S4-4 < Civet-S8-4 < Civet-S16-4 < Civet-Full-4 holds in every seed.
+| EfficientNetV2-S | 20.20 | 83.93 ± 0.46 | 84.41 ± 0.34 | 84.36 ± 0.37 | 773.4 |
+| Civet-S4-4 | 7.49 | 76.63 ± 0.99 | 77.15 ± 0.57 | 77.12 ± 0.61 | 1,133.2 |
+| Civet-S8-4 | 8.09 | 80.09 ± 0.48 | 80.67 ± 0.65 | 80.66 ± 0.67 | 958.6 |
+| Civet-S16-4 | 12.51 | 85.63 ± 0.30 | 85.74 ± 0.17 | 85.71 ± 0.18 | 707.2 |
+| Civet-Full-4 | 27.83 | 86.32 ± 0.33 | 86.37 ± 0.27 | 86.39 ± 0.28 | 676.2 |
 
 ### Released models
 
